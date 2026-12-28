@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi videoteca</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<style>
+:root{color-scheme:light;--bg:#eef0f5;--card:#fff;--tx:#181b2a;--mu:#5d6278;--ac:#4b3fd1;--ln:#d5d8e3}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#151726;--card:#202338;--tx:#eef0fa;--mu:#a3a8c3;--ac:#8f85ff;--ln:#343852}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif}
+header,main{max-width:1100px;margin:auto;padding:14px}
+h1{margin:0 auto 0 0;font-size:1.7rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:9px 11px;max-width:100%}
+button{cursor:pointer}.pri{background:var(--ac);border-color:var(--ac);color:var(--bg);font-weight:600}
+#q{flex:1;min-width:180px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:16px}
+.peli{padding:0;border:0;background:none;text-align:left}
+.tapa{aspect-ratio:2/3;border-radius:4px 10px 10px 4px;border-left:7px solid var(--ac);background:var(--card) center/cover;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-weight:700}
+.peli b{display:block;margin-top:6px}.peli small{color:var(--mu)}
+.f{display:inline-block;font-size:.72rem;font-weight:700;padding:2px 6px;margin:3px 3px 0 0;border-radius:4px;color:#fff}
+.DVD{background:#62666f}.Blu-ray{background:#1668c9}.K4{background:#000;color:#f2cc62}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:14px;width:min(440px,94vw)}
+dialog::backdrop{background:#0009}dialog input:not([type=checkbox]){width:100%;margin-bottom:8px}
+label{margin-right:12px}#res button{display:block;width:100%;text-align:left;margin-bottom:4px}
+p{color:var(--mu)}
+</style></head><body>
+<header>
+<div class="row"><h1>Mi videoteca</h1><button id="bSync">Copia en Drive</button><button id="bAj">Ajustes</button><button class="pri" id="bAdd">Añadir película</button></div>
+<div class="row"><input id="q" placeholder="Buscar por título o director" aria-label="Buscar">
+<select id="fFor"></select><select id="fGen"></select><select id="fDec"></select>
+<select id="fVis"><option value="">Vistas y sin ver</option><option value="1">Vistas</option><option value="0">Sin ver</option></select>
+<select id="ord"><option value="t">Por título</option><option value="a">Más recientes</option><option value="u">Últimas añadidas</option></select></div>
+<div id="info" role="status"></div>
+</header>
+<main><div id="grid"></div></main>
+
+<dialog id="dP"><form method="dialog" id="fP">
+<input id="t" placeholder="Título" required>
+<button type="button" id="bBus">Buscar carátula y datos</button><div id="res"></div>
+<input id="a" type="number" placeholder="Año">
+<input id="d" placeholder="Director">
+<input id="g" placeholder="Géneros, separados por comas">
+<p>Formatos que tienes</p><div id="fmts"></div>
+<p><label><input type="checkbox" id="v"> Ya la he visto</label></p>
+<div class="row"><button class="pri">Guardar</button><button type="button" id="bCan">Cancelar</button><button type="button" id="bDel">Eliminar</button></div>
+</form></dialog>
+
+<dialog id="dA"><form method="dialog">
+<p>Clave de API de TMDB (para carátulas)</p><input id="key">
+<p>ID de cliente de Google (para Drive)</p><input id="cid">
+<div class="row"><button class="pri" id="bOk">Guardar ajustes</button><button type="button" id="bExp">Exportar archivo</button></div>
+<p>Importar archivo</p><input type="file" id="imp" accept=".json">
+</form></dialog>
+
+<script>
+const $=id=>document.getElementById(id), F=['DVD','Blu-ray','4K'];
+const lee=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{aviso('No se ha podido guardar en este dispositivo.')}};
+let db=lee('pelis',[]), cfg=lee('cfg',{}), edit=null, poster='';
+const aviso=m=>$('info').textContent=m;
+const vivas=()=>db.filter(p=>!p.x);
+const el=(tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||'';if(cls)e.className=cls;return e};
+function opciones(s,titulo,vals){const v=s.value;s.replaceChildren(new Option(titulo,''),...vals.map(x=>new Option(x,x)));s.value=vals.map(String).includes(v)?v:''}
+function pinta(){
+ const todas=vivas();
+ opciones($('fFor'),'Todos los formatos',F);
+ opciones($('fGen'),'Todos los géneros',[...new Set(todas.flatMap(p=>p.g))].sort());
+ opciones($('fDec'),'Todas las décadas',[...new Set(todas.filter(p=>p.a).map(p=>Math.floor(p.a/10)*10))].sort());
+ const q=$('q').value.toLowerCase(),fo=$('fFor').value,ge=$('fGen').value,de=$('fDec').value,vi=$('fVis').value,o=$('ord').value;
+ const l=todas.filter(p=>(p.t+' '+p.d).toLowerCase().includes(q)&&(!fo||p.f.includes(fo))&&(!ge||p.g.includes(ge))&&(!de||Math.floor(p.a/10)*10==de)&&(!vi||!!p.v==+vi))
+  .sort((x,y)=>o=='t'?x.t.localeCompare(y.t,'es'):o=='a'?y.a-x.a:y.id-x.id);
+ $('grid').replaceChildren(...l.map(p=>{
+  const b=el('button','','peli'),c=el('div',p.p?'':p.t,'tapa');
+  if(p.p)c.style.backgroundImage=`url("https://image.tmdb.org/t/p/w342${encodeURI(p.p)}")`;
+  b.append(c,el('b',p.t),el('small',[p.a||'',p.v?'vista':''].filter(Boolean).join(', ')),el('div'));
+  b.lastChild.append(...p.f.map(f=>el('span',f,'f '+(f=='4K'?'K4':f))));
+  b.onclick=()=>abre(p);return b}));
+ aviso(l.length?`${l.length} de ${todas.length} películas`:todas.length?'Ninguna película coincide con los filtros.':'Tu estantería está vacía. Añade tu primera película.');
+}
+function abre(p){
+ edit=p;poster=p?.p||'';$('fP').reset();$('res').replaceChildren();$('bDel').textContent='Eliminar';$('bDel').hidden=!p;
+ if(p){$('t').value=p.t;$('a').value=p.a||'';$('d').value=p.d;$('g').value=p.g.join(', ');$('v').checked=p.v;
+  document.querySelectorAll('#fmts input').forEach(i=>i.checked=p.f.includes(i.value))}
+ $('dP').showModal();
+}
+F.forEach(f=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=f;l.append(i,' '+f);$('fmts').append(l)});
+$('fP').onsubmit=e=>{
+ const t=$('t').value.trim(),a=+$('a').value||0,f=[...document.querySelectorAll('#fmts input:checked')].map(i=>i.value);
+ if(!t||!f.length){e.preventDefault();alert('Pon el título y al menos un formato.');return}
+ let p=edit||vivas().find(x=>x.t.toLowerCase()==t.toLowerCase()&&x.a==a);
+ const n={t,a,d:$('d').value.trim(),g:$('g').value.split(',').map(s=>s.trim()).filter(Boolean),f,v:$('v').checked?1:0,p:poster,u:Date.now()};
+ if(p){if(!edit){n.f=F.filter(x=>f.includes(x)||p.f.includes(x));n.v=n.v||p.v;n.p=n.p||p.p;n.d=n.d||p.d;n.g=n.g.length?n.g:p.g}Object.assign(p,n)}else db.push({id:Date.now(),...n});
+ pon('pelis',db);pinta();
+};
+async function tmdb(ruta,extra=''){const r=await fetch(`https://api.themoviedb.org/3/${ruta}?api_key=${encodeURIComponent(cfg.key)}&language=es-ES${extra}`);if(!r.ok)throw 0;return r.json()}
+$('bBus').onclick=async()=>{
+ const res=$('res');
+ if(!cfg.key){res.textContent='Añade tu clave de TMDB en Ajustes.';return}
+ try{const j=await tmdb('search/movie','&query='+encodeURIComponent($('t').value));
+  res.replaceChildren(...j.results.slice(0,5).map(m=>{const b=el('button',`${m.title} (${(m.release_date||'').slice(0,4)})`);b.type='button';
+   b.onclick=async()=>{try{const x=await tmdb('movie/'+m.id,'&append_to_response=credits');
+    $('t').value=x.title;$('a').value=(x.release_date||'').slice(0,4);poster=x.poster_path||'';
+    $('g').value=x.genres.map(g=>g.name).join(', ');$('d').value=x.credits.crew.filter(c=>c.job=='Director').map(c=>c.name).join(', ');res.replaceChildren()}catch{res.textContent='No se han podido cargar los datos.'}};
+   return b}));
+  if(!j.results.length)res.textContent='Sin resultados. Prueba con otro título.';
+ }catch{res.textContent='La búsqueda ha fallado. Revisa la clave y la conexión.'}
+};
+function mezcla(otras){
+ if(!Array.isArray(otras))throw 0;
+ const m=new Map(db.map(p=>[p.id,p]));
+ otras.forEach(p=>{if(!m.has(p.id)||p.u>m.get(p.id).u)m.set(p.id,p)});
+ db=[...m.values()];pon('pelis',db);pinta();
+}
+$('bSync').onclick=()=>{
+ if(!cfg.cid||!window.google){aviso('Para usar Drive, publica la app y añade el ID de cliente en Ajustes.');return}
+ google.accounts.oauth2.initTokenClient({client_id:cfg.cid,scope:'https://www.googleapis.com/auth/drive.appdata',callback:async r=>{
+  try{
+   const api=async(u,o={})=>{const s=await fetch('https://www.googleapis.com/'+u,{...o,headers:{Authorization:'Bearer '+r.access_token,...o.headers}});if(!s.ok)throw 0;return s};
+   aviso('Sincronizando…');
+   let id=(await(await api("drive/v3/files?spaces=appDataFolder&q=name%3D'videoteca.gz'")).json()).files[0]?.id;
+   if(id){const b=(await api(`drive/v3/files/${id}?alt=media`)).body;mezcla(await new Response(b.pipeThrough(new DecompressionStream('gzip'))).json())}
+   else id=(await(await api('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'videoteca.gz',parents:['appDataFolder']})})).json()).id;
+   const gz=await new Response(new Blob([JSON.stringify(db)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+   await api(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',body:gz});
+   aviso(`Copia guardada en Drive (${Math.ceil(gz.size/1024)} KB).`);
+  }catch{aviso('No se ha podido sincronizar. Inténtalo de nuevo.')}
+ }}).requestAccessToken();
+};
+$('bAdd').onclick=()=>abre(null);$('bCan').onclick=()=>$('dP').close();
+$('bDel').onclick=()=>{const b=$('bDel');if(b.textContent=='Eliminar'){b.textContent='Confirmar eliminación';return}
+ Object.assign(edit,{x:1,u:Date.now()});pon('pelis',db);$('dP').close();pinta()};
+$('bAj').onclick=()=>{$('key').value=cfg.key||'';$('cid').value=cfg.cid||'';$('dA').showModal()};
+$('bOk').onclick=()=>{cfg={key:$('key').value.trim(),cid:$('cid').value.trim()};pon('cfg',cfg)};
+$('bExp').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='videoteca.json';a.click()};
+$('imp').onchange=async e=>{try{mezcla(JSON.parse(await e.target.files[0].text()));$('dA').close()}catch{alert('Ese archivo no es una copia válida.')}};
+['q','fFor','fGen','fDec','fVis','ord'].forEach(i=>$(i).oninput=pinta);
+pinta();
+</script></body></html>
