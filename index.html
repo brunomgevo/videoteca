@@ -25,7 +25,7 @@ label{margin-right:12px}#res button{display:block;width:100%;text-align:left;mar
 p{color:var(--mu)}
 </style></head><body>
 <header>
-<div class="row"><h1>Mi videoteca</h1><button id="bSync">Copia en Drive</button><button id="bAj">Ajustes</button><button class="pri" id="bAdd">Añadir película</button></div>
+<div class="row"><h1>Mi videoteca</h1><button id="bSync">Sincronizar</button><button id="bAj">Ajustes</button><button class="pri" id="bAdd">Añadir película</button></div>
 <div class="row"><input id="q" placeholder="Buscar por título o director" aria-label="Buscar">
 <select id="fFor"></select><select id="fGen"></select><select id="fDec"></select>
 <select id="fVis"><option value="">Vistas y sin ver</option><option value="1">Vistas</option><option value="0">Sin ver</option></select>
@@ -53,10 +53,14 @@ p{color:var(--mu)}
 </form></dialog>
 
 <script>
+// PON AQUÍ TU ID DE CLIENTE DE GOOGLE, entre las comillas
+const ID_GOOGLE='263747424482-57vic0es7lu413f23nqhge7u3fjs87me.apps.googleusercontent.com';
+
 const $=id=>document.getElementById(id), F=['DVD','Blu-ray','4K'];
 const lee=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{aviso('No se ha podido guardar en este dispositivo.')}};
 let db=lee('pelis',[]), cfg=lee('cfg',{}), edit=null, poster='';
+if(ID_GOOGLE)cfg.cid=ID_GOOGLE;
 const aviso=m=>$('info').textContent=m;
 const vivas=()=>db.filter(p=>!p.x);
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||'';if(cls)e.className=cls;return e};
@@ -90,7 +94,7 @@ $('fP').onsubmit=e=>{
  let p=edit||vivas().find(x=>x.t.toLowerCase()==t.toLowerCase()&&x.a==a);
  const n={t,a,d:$('d').value.trim(),g:$('g').value.split(',').map(s=>s.trim()).filter(Boolean),f,v:$('v').checked?1:0,p:poster,u:Date.now()};
  if(p){if(!edit){n.f=F.filter(x=>f.includes(x)||p.f.includes(x));n.v=n.v||p.v;n.p=n.p||p.p;n.d=n.d||p.d;n.g=n.g.length?n.g:p.g}Object.assign(p,n)}else db.push({id:Date.now(),...n});
- pon('pelis',db);pinta();
+ pon('pelis',db);pinta();cambio();
 };
 async function tmdb(ruta,extra=''){const r=await fetch(`https://api.themoviedb.org/3/${ruta}?api_key=${encodeURIComponent(cfg.key)}&language=es-ES${extra}`);if(!r.ok)throw 0;return r.json()}
 $('bBus').onclick=async()=>{
@@ -105,34 +109,52 @@ $('bBus').onclick=async()=>{
   if(!j.results.length)res.textContent='Sin resultados. Prueba con otro título.';
  }catch{res.textContent='La búsqueda ha fallado. Revisa la clave y la conexión.'}
 };
+function guardaClave(u){db=db.filter(p=>p.id!='key');db.push({id:'key',x:1,k:cfg.key,u});pon('pelis',db)}
 function mezcla(otras){
  if(!Array.isArray(otras))throw 0;
  const m=new Map(db.map(p=>[p.id,p]));
  otras.forEach(p=>{if(!m.has(p.id)||p.u>m.get(p.id).u)m.set(p.id,p)});
- db=[...m.values()];pon('pelis',db);pinta();
+ db=[...m.values()];pon('pelis',db);
+ const k=db.find(p=>p.id=='key');if(k){cfg.key=k.k;pon('cfg',cfg)}
+ pinta();
 }
-$('bSync').onclick=()=>{
- if(!cfg.cid||!window.google){aviso('Para usar Drive, publica la app y añade el ID de cliente en Ajustes.');return}
- google.accounts.oauth2.initTokenClient({client_id:cfg.cid,scope:'https://www.googleapis.com/auth/drive.appdata',callback:async r=>{
-  try{
-   const api=async(u,o={})=>{const s=await fetch('https://www.googleapis.com/'+u,{...o,headers:{Authorization:'Bearer '+r.access_token,...o.headers}});if(!s.ok)throw 0;return s};
-   aviso('Sincronizando…');
-   let id=(await(await api("drive/v3/files?spaces=appDataFolder&q=name%3D'videoteca.gz'")).json()).files[0]?.id;
-   if(id){const b=(await api(`drive/v3/files/${id}?alt=media`)).body;mezcla(await new Response(b.pipeThrough(new DecompressionStream('gzip'))).json())}
-   else id=(await(await api('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'videoteca.gz',parents:['appDataFolder']})})).json()).id;
-   const gz=await new Response(new Blob([JSON.stringify(db)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
-   await api(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',body:gz});
-   aviso(`Copia guardada en Drive (${Math.ceil(gz.size/1024)} KB).`);
-  }catch{aviso('No se ha podido sincronizar. Inténtalo de nuevo.')}
+let tk=lee('tk',null),ocupado=false,pendiente=false;
+const valido=()=>tk&&tk.exp>Date.now();
+function pedir(){
+ if(!cfg.cid||!window.google){aviso('Google aún no está listo. Revisa el ID de cliente y vuelve a pulsar.');return}
+ google.accounts.oauth2.initTokenClient({client_id:cfg.cid,prompt:'',scope:'https://www.googleapis.com/auth/drive.appdata',callback:r=>{
+  if(!r.access_token){aviso('No se ha dado permiso para usar Drive.');return}
+  tk={v:r.access_token,exp:Date.now()+(r.expires_in-60)*1000};pon('tk',tk);sync();
  }}).requestAccessToken();
-};
+}
+async function sync(){
+ if(!valido())return;
+ if(ocupado){pendiente=true;return}
+ ocupado=true;
+ try{
+  const api=async(u,o={})=>{const s=await fetch('https://www.googleapis.com/'+u,{cache:'no-store',...o,headers:{Authorization:'Bearer '+tk.v,...o.headers}});if(s.status==401)tk.exp=0;if(!s.ok)throw 0;return s};
+  aviso('Sincronizando…');
+  let id=(await(await api("drive/v3/files?spaces=appDataFolder&q=name%3D'videoteca.gz'")).json()).files[0]?.id;
+  if(id){const b=(await api(`drive/v3/files/${id}?alt=media`)).body;if(b){const t=await new Response(b.pipeThrough(new DecompressionStream('gzip'))).text();if(t)mezcla(JSON.parse(t))}}
+  else id=(await(await api('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'videoteca.gz',parents:['appDataFolder']})})).json()).id;
+  const gz=await new Response(new Blob([JSON.stringify(db)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  await api(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',body:gz});
+  aviso(`${vivas().length} películas. Sincronizado con Drive.`);
+ }catch{aviso('No se ha podido sincronizar. Pulsa "Sincronizar".')}
+ finally{ocupado=false;if(pendiente){pendiente=false;sync()}}
+}
+const cambio=()=>valido()?sync():tk&&pedir();
+$('bSync').onclick=()=>valido()?sync():pedir();
+document.addEventListener('click',e=>{if(tk&&!valido()&&e.target.id!='bSync')pedir()},{once:true,capture:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 $('bAdd').onclick=()=>abre(null);$('bCan').onclick=()=>$('dP').close();
 $('bDel').onclick=()=>{const b=$('bDel');if(b.textContent=='Eliminar'){b.textContent='Confirmar eliminación';return}
- Object.assign(edit,{x:1,u:Date.now()});pon('pelis',db);$('dP').close();pinta()};
+ Object.assign(edit,{x:1,u:Date.now()});pon('pelis',db);$('dP').close();pinta();cambio()};
 $('bAj').onclick=()=>{$('key').value=cfg.key||'';$('cid').value=cfg.cid||'';$('dA').showModal()};
-$('bOk').onclick=()=>{cfg={key:$('key').value.trim(),cid:$('cid').value.trim()};pon('cfg',cfg)};
-$('bExp').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='videoteca.json';a.click()};
-$('imp').onchange=async e=>{try{mezcla(JSON.parse(await e.target.files[0].text()));$('dA').close()}catch{alert('Ese archivo no es una copia válida.')}};
+$('bOk').onclick=()=>{cfg={key:$('key').value.trim(),cid:ID_GOOGLE||$('cid').value.trim()};pon('cfg',cfg);if(cfg.key){guardaClave(Date.now());cambio()}};
+$('bExp').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db.filter(p=>p.id!='key'))],{type:'application/json'}));a.download='videoteca.json';a.click()};
+$('imp').onchange=async e=>{try{mezcla(JSON.parse(await e.target.files[0].text()));$('dA').close();cambio()}catch{alert('Ese archivo no es una copia válida.')}};
 ['q','fFor','fGen','fDec','fVis','ord'].forEach(i=>$(i).oninput=pinta);
-pinta();
+if(cfg.key&&!db.some(p=>p.id=='key'))guardaClave(1);
+pinta();sync();
 </script></body></html>
