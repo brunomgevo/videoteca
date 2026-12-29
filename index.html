@@ -21,7 +21,8 @@ button{cursor:pointer}.pri{background:var(--ac);border-color:var(--ac);color:var
 .DVD{background:#62666f}.Blu-ray{background:#1668c9}.K4{background:#000;color:#f2cc62}
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:14px;width:min(440px,94vw)}
 dialog::backdrop{background:#0009}dialog input:not([type=checkbox]){width:100%;margin-bottom:8px}
-label{margin-right:12px}#res button{display:block;width:100%;text-align:left;margin-bottom:4px}
+label{margin-right:12px}#res button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin-bottom:4px}
+.mini{width:72px;height:108px;flex:none;object-fit:cover;border-radius:6px;border:1px solid var(--ln);font-size:.7rem;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mu)}
 p{color:var(--mu)}
 </style></head><body>
 <header>
@@ -101,7 +102,10 @@ $('bBus').onclick=async()=>{
  const res=$('res');
  if(!cfg.key){res.textContent='Añade tu clave de TMDB en Ajustes.';return}
  try{const j=await tmdb('search/movie','&query='+encodeURIComponent($('t').value));
-  res.replaceChildren(...j.results.slice(0,5).map(m=>{const b=el('button',`${m.title} (${(m.release_date||'').slice(0,4)})`);b.type='button';
+  res.replaceChildren(...j.results.slice(0,8).map(m=>{const b=el('button',`${m.title} (${(m.release_date||'').slice(0,4)})`);b.type='button';
+   const im=el(m.poster_path?'img':'span',m.poster_path?'':'Sin portada','mini');
+   if(m.poster_path){im.src='https://image.tmdb.org/t/p/w154'+m.poster_path;im.alt=''}
+   b.prepend(im);
    b.onclick=async()=>{try{const x=await tmdb('movie/'+m.id,'&append_to_response=credits');
     $('t').value=x.title;$('a').value=(x.release_date||'').slice(0,4);poster=x.poster_path||'';
     $('g').value=x.genres.map(g=>g.name).join(', ');$('d').value=x.credits.crew.filter(c=>c.job=='Director').map(c=>c.name).join(', ');res.replaceChildren()}catch{res.textContent='No se han podido cargar los datos.'}};
