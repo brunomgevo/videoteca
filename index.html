@@ -38,6 +38,16 @@ p{color:var(--mu)}
 [data-t=plat] #hero{display:flex;flex-direction:column;justify-content:flex-end;min-height:230px;padding:26px;margin-bottom:22px;border-radius:20px;color:#fff;background:#3d4b55 center 25%/cover}#hero b{font-size:2.4rem}#hero:empty{display:none!important}
 @media(min-width:900px){[data-t=plat] header{position:fixed;inset:0 auto 0 0;width:250px;overflow:auto;background:#161b28;margin:0}[data-t=plat] header .row{flex-direction:column;align-items:stretch}[data-t=plat] h1{margin:0}[data-t=plat] #q{flex:none;min-width:0}[data-t=plat] main{margin:0 0 0 250px;max-width:none;padding:26px}}
 .ed{display:flex;gap:10px;border:1px solid var(--ln);border-radius:10px;padding:8px;margin-bottom:8px}.ed>div{flex:1;min-width:0}.ed .mini.grande{width:100%;height:auto}.ed:has(.grande){flex-direction:column}.ed input[type=file]{font-size:.8rem}
+#dV{--w:min(68vw,340px);width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:14px;background:var(--bg);overflow:hidden}
+#dV[open]{display:flex;flex-direction:column;gap:12px}
+.cab{display:flex;gap:12px;align-items:center}.cab>div{flex:1;min-width:0}#vT{font:700 2rem var(--fh);color:var(--ac)}#vD{color:var(--mu)}
+.redondo{width:48px;height:48px;flex:none;border-radius:50%;padding:0;font-size:1.3rem}
+#pista{flex:1;min-height:0;display:flex;align-items:center;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 calc(50% - var(--w)/2)}
+#pista figure{flex:0 0 var(--w);margin:0;text-align:center;scroll-snap-align:center;opacity:.4;transform:scale(.82);transition:.25s}
+#pista figure.act{opacity:1;transform:none}#pista img{width:100%;height:min(62dvh,520px);object-fit:contain}
+#pista figcaption{font-weight:700;margin-top:10px}
+#vNav{display:flex;justify-content:center;align-items:center;gap:20px}
+@media(prefers-reduced-motion:reduce){#pista figure{transition:none}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;700&family=Fraunces:wght@700&family=Karla:wght@400;700&family=Righteous&family=Nunito:wght@400;700&family=Manrope:wght@400;700&family=Space+Grotesk:wght@400;700&display=swap">
 </head><body>
@@ -63,6 +73,9 @@ p{color:var(--mu)}
 <p><label><input type="checkbox" id="v"> Ya la he visto</label></p>
 <div class="row"><button class="pri">Guardar</button><button type="button" id="bCan">Cancelar</button><button type="button" id="bDel">Eliminar</button></div>
 </form></dialog>
+
+<dialog id="dV" aria-labelledby="vT"><div class="cab"><button class="redondo" id="vX" aria-label="Volver">←</button><div><div id="vT"></div><div id="vD"></div></div><button class="redondo pri" id="vE" aria-label="Editar ficha">✎</button></div>
+<div id="pista"></div><div id="vNav"><button class="redondo" id="vA" aria-label="Anterior">‹</button><span id="vC"></span><button class="redondo" id="vS" aria-label="Siguiente">›</button></div></dialog>
 
 <dialog id="dA"><form method="dialog">
 <p>Clave de API de TMDB (para carátulas)</p><input id="key">
@@ -101,7 +114,7 @@ function pinta(){
   if(p.p)c.style.backgroundImage=`url("https://image.tmdb.org/t/p/w342${encodeURI(p.p)}")`;
   b.append(c,el('b',p.t),el('small',[p.s?`Serie: ${Object.keys(p.tp).length} de ${p.n} temp.`:'',p.a||'',p.v?'vista':'',p.ed?.length?`${p.ed.length} ${p.ed.length>1?'ediciones':'edición'}`:''].filter(Boolean).join(', ')),el('div'));
   b.lastChild.append(...p.f.map(f=>el('span',f,'f '+(f=='4K'?'K4':f))));
-  b.onclick=()=>abre(p);return b}));
+  b.onclick=()=>ficha(p.id);return b}));
  aviso(l.length?`${l.length} de ${todas.length} títulos`:todas.length?'Ningún título coincide con los filtros.':'Tu estantería está vacía. Añade tu primer título.');
 }
 const marcadas=()=>{const o={};document.querySelectorAll('#temps input:checked').forEach(i=>(o[i.dataset.n]??=[]).push(i.value));return o};
@@ -154,6 +167,28 @@ function pintaEds(){
   d.append(nom,sel,url,el('p','O haz una foto:'),fo,q);fila.append(im,d);return fila}));
 }
 $('bNueva').onclick=()=>{eds.push({t:'',f:'Blu-ray',img:''});pintaEds()};
+let vid=0,pos=0;
+const marca=f=>el('span',f,'f '+(f=='4K'?'K4':f));
+function ficha(id){
+ const p=db.find(x=>x.id==id);vid=id;pos=0;
+ $('vT').textContent=p.t;$('vD').textContent=[p.a||'',p.d,p.g.join(', '),p.v?'Vista':'Sin ver'].filter(Boolean).join(' · ');
+ const cartel=p.p?'https://image.tmdb.org/t/p/w500'+encodeURI(p.p):'';
+ const l=p.s?Object.entries(p.tp).map(([n,f])=>({t:'Temporada '+n,f,img:cartel})):p.ed?.length?p.ed.map(e=>({t:e.t||e.f,f:[e.f],img:e.img||cartel})):[{t:p.t,f:p.f,img:cartel}];
+ $('pista').replaceChildren(...l.map(e=>{const g=el('figure'),im=el('img'),c=el('figcaption',e.t+' ');
+  im.referrerPolicy='no-referrer';im.alt=e.t;muestra(im,e.img);c.append(...e.f.map(marca));g.append(im,c);return g}));
+ $('vNav').hidden=l.length<2;
+ $('dV').showModal();$('pista').scrollLeft=0;activa();
+}
+function activa(){
+ const c=$('pista'),h=[...c.children],m=c.getBoundingClientRect().left+c.clientWidth/2;
+ const d=h.map(x=>{const r=x.getBoundingClientRect();return Math.abs(r.left+r.width/2-m)});
+ pos=d.indexOf(Math.min(...d));h.forEach((x,i)=>x.classList.toggle('act',i==pos));$('vC').textContent=`${pos+1} de ${h.length}`;
+}
+const ve=i=>$('pista').children[i]?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+$('pista').onscroll=activa;$('vA').onclick=()=>ve(pos-1);$('vS').onclick=()=>ve(pos+1);
+$('dV').onkeydown=e=>{if(e.key=='ArrowLeft')ve(pos-1);if(e.key=='ArrowRight')ve(pos+1)};
+$('vX').onclick=()=>$('dV').close();
+$('vE').onclick=()=>{$('dV').close();abre(db.find(x=>x.id==vid))};
 function abre(p){
  edit=p;poster=p?.p||'';$('fP').reset();$('res').replaceChildren();$('bDel').textContent='Eliminar';$('bDel').hidden=!p;
  if(p){$('t').value=p.t;$('a').value=p.a||'';$('d').value=p.d;$('g').value=p.g.join(', ');$('v').checked=p.v;
