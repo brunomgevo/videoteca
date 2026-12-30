@@ -38,16 +38,15 @@ p{color:var(--mu)}
 [data-t=plat] #hero{display:flex;flex-direction:column;justify-content:flex-end;min-height:230px;padding:26px;margin-bottom:22px;border-radius:20px;color:#fff;background:#3d4b55 center 25%/cover}#hero b{font-size:2.4rem}#hero:empty{display:none!important}
 @media(min-width:900px){[data-t=plat] header{position:fixed;inset:0 auto 0 0;width:250px;overflow:auto;background:#161b28;margin:0}[data-t=plat] header .row{flex-direction:column;align-items:stretch}[data-t=plat] h1{margin:0}[data-t=plat] #q{flex:none;min-width:0}[data-t=plat] main{margin:0 0 0 250px;max-width:none;padding:26px}}
 .ed{display:flex;gap:10px;border:1px solid var(--ln);border-radius:10px;padding:8px;margin-bottom:8px}.ed>div{flex:1;min-width:0}.ed .mini.grande{width:100%;height:auto}.ed:has(.grande){flex-direction:column}.ed input[type=file]{font-size:.8rem}
-#dV{--w:min(68vw,340px);width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:14px;background:var(--bg);overflow:hidden}
-#dV[open]{display:flex;flex-direction:column;gap:12px}
-.cab{display:flex;gap:12px;align-items:center}.cab>div{flex:1;min-width:0}#vT{font:700 2rem var(--fh);color:var(--ac)}#vD{color:var(--mu)}
-.redondo{width:48px;height:48px;flex:none;border-radius:50%;padding:0;font-size:1.3rem}
-#pista{flex:1;min-height:0;display:flex;align-items:center;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 calc(50% - var(--w)/2)}
-#pista figure{flex:0 0 var(--w);margin:0;text-align:center;scroll-snap-align:center;opacity:.4;transform:scale(.82);transition:.25s}
-#pista figure.act{opacity:1;transform:none}#pista img{width:100%;height:min(62dvh,520px);object-fit:contain}
-#pista figcaption{font-weight:700;margin-top:10px}
-#vNav{display:flex;justify-content:center;align-items:center;gap:20px}
-@media(prefers-reduced-motion:reduce){#pista figure{transition:none}}
+#dV{width:min(420px,96vw);max-height:94dvh;padding:16px;border-radius:24px;text-align:center}
+#dV[open]{display:flex;flex-direction:column;align-items:center;gap:10px}
+.redondo{width:42px;height:42px;flex:none;border-radius:50%;padding:0;align-self:flex-end}
+#vImg,#mini img{object-fit:contain;cursor:pointer}#vImg{height:min(46dvh,380px);max-width:100%;min-height:200px;border-radius:8px;touch-action:pan-y}
+#vT{font:700 1.7rem var(--fh);color:var(--ac)}#vD,#vC{color:var(--mu);font-size:.9rem}
+#mini{display:flex;gap:8px;max-width:100%;overflow-x:auto;flex:none}#mini button{flex:none;padding:3px;border:2px solid transparent;background:none}#mini button.act{border-color:var(--ac)}#mini img{width:52px;height:74px;display:block}
+#vE{padding:12px 34px;border-radius:999px;flex:none}
+#dZ{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:8px;border:0;background:#000;cursor:zoom-out}#dZ img{width:100%;height:100%;object-fit:contain}
+@media(max-width:600px){#dV{margin:auto auto 0;width:100vw;max-width:100vw;border-radius:24px 24px 0 0}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;700&family=Fraunces:wght@700&family=Karla:wght@400;700&family=Righteous&family=Nunito:wght@400;700&family=Manrope:wght@400;700&family=Space+Grotesk:wght@400;700&display=swap">
 </head><body>
@@ -74,8 +73,9 @@ p{color:var(--mu)}
 <div class="row"><button class="pri">Guardar</button><button type="button" id="bCan">Cancelar</button><button type="button" id="bDel">Eliminar</button></div>
 </form></dialog>
 
-<dialog id="dV" aria-labelledby="vT"><div class="cab"><button class="redondo" id="vX" aria-label="Volver">←</button><div><div id="vT"></div><div id="vD"></div></div><button class="redondo pri" id="vE" aria-label="Editar ficha">✎</button></div>
-<div id="pista"></div><div id="vNav"><button class="redondo" id="vA" aria-label="Anterior">‹</button><span id="vC"></span><button class="redondo" id="vS" aria-label="Siguiente">›</button></div></dialog>
+<dialog id="dV" aria-labelledby="vT"><button class="redondo" id="vX" aria-label="Cerrar">✕</button>
+<img id="vImg" alt="" referrerpolicy="no-referrer"><div id="vC"></div><div><div id="vT"></div><div id="vD"></div></div><div id="mini"></div><button class="pri" id="vE">✎ Editar</button></dialog>
+<dialog id="dZ" aria-label="Imagen ampliada"><img id="zImg" alt="" referrerpolicy="no-referrer"></dialog>
 
 <dialog id="dA"><form method="dialog">
 <p>Clave de API de TMDB (para carátulas)</p><input id="key">
@@ -167,28 +167,32 @@ function pintaEds(){
   d.append(nom,sel,url,el('p','O haz una foto:'),fo,q);fila.append(im,d);return fila}));
 }
 $('bNueva').onclick=()=>{eds.push({t:'',f:'Blu-ray',img:''});pintaEds()};
-let vid=0,pos=0;
+let vid=0,pos=0,lista=[],volver=0;
 const marca=f=>el('span',f,'f '+(f=='4K'?'K4':f));
 function ficha(id){
- const p=db.find(x=>x.id==id);vid=id;pos=0;
- $('vT').textContent=p.t;$('vD').textContent=[p.a||'',p.d,p.g.join(', '),p.v?'Vista':'Sin ver'].filter(Boolean).join(' · ');
- const cartel=p.p?'https://image.tmdb.org/t/p/w500'+encodeURI(p.p):'';
- const l=p.s?Object.entries(p.tp).map(([n,f])=>({t:'Temporada '+n,f,img:cartel})):p.ed?.length?p.ed.map(e=>({t:e.t||e.f,f:[e.f],img:e.img||cartel})):[{t:p.t,f:p.f,img:cartel}];
- $('pista').replaceChildren(...l.map(e=>{const g=el('figure'),im=el('img'),c=el('figcaption',e.t+' ');
-  im.referrerPolicy='no-referrer';im.alt=e.t;muestra(im,e.img);c.append(...e.f.map(marca));g.append(im,c);return g}));
- $('vNav').hidden=l.length<2;
- $('dV').showModal();$('pista').scrollLeft=0;activa();
+ const p=db.find(x=>x.id==id);if(!p||p.x)return;vid=id;
+ const cartel=p.p?'https://image.tmdb.org/t/p/w780'+encodeURI(p.p):'';
+ lista=p.s?Object.entries(p.tp).map(([n,f])=>({t:'Temporada '+n,f,img:cartel})):p.ed?.length?p.ed.map(e=>({t:e.t||e.f,f:[e.f],img:e.img||cartel})):[{t:'',f:p.f,img:cartel}];
+ $('vT').textContent=p.t;$('vD').textContent=[p.a||'',p.d,p.v?'Vista':'Sin ver'].filter(Boolean).join(' · ');
+ $('mini').replaceChildren(...lista.map((e,i)=>{const b=el('button'),im=el('img');b.type='button';im.referrerPolicy='no-referrer';im.alt=e.t;muestra(im,e.img);b.append(im);b.onclick=()=>ve(i);return b}));
+ $('mini').hidden=lista.length<2;ve(0);$('dV').showModal();
 }
-function activa(){
- const c=$('pista'),h=[...c.children],m=c.getBoundingClientRect().left+c.clientWidth/2;
- const d=h.map(x=>{const r=x.getBoundingClientRect();return Math.abs(r.left+r.width/2-m)});
- pos=d.indexOf(Math.min(...d));h.forEach((x,i)=>x.classList.toggle('act',i==pos));$('vC').textContent=`${pos+1} de ${h.length}`;
+function ve(i){
+ pos=(i+lista.length)%lista.length;const e=lista[pos],im=$('vImg');
+ im.removeAttribute('src');im.alt=e.t||$('vT').textContent;muestra(im,e.img);
+ $('vC').replaceChildren(e.t?e.t+' ':'',...e.f.map(marca));
+ [...$('mini').children].forEach((b,j)=>b.classList.toggle('act',j==pos));
 }
-const ve=i=>$('pista').children[i]?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
-$('pista').onscroll=activa;$('vA').onclick=()=>ve(pos-1);$('vS').onclick=()=>ve(pos+1);
+let x0=null,desliz=false;
+$('vImg').onpointerdown=e=>{x0=e.clientX;desliz=false};
+$('vImg').onpointerup=e=>{if(x0!=null&&lista.length>1&&Math.abs(e.clientX-x0)>40){desliz=true;ve(pos+(e.clientX<x0?1:-1))}x0=null};
+$('vImg').onclick=()=>{if(desliz||!$('vImg').src)return;$('zImg').src=$('vImg').src;$('dZ').showModal()};
+$('dZ').onclick=()=>$('dZ').close();
 $('dV').onkeydown=e=>{if(e.key=='ArrowLeft')ve(pos-1);if(e.key=='ArrowRight')ve(pos+1)};
+$('dV').onclick=e=>{const r=$('dV').getBoundingClientRect();if(e.target==$('dV')&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))$('dV').close()};
 $('vX').onclick=()=>$('dV').close();
-$('vE').onclick=()=>{$('dV').close();abre(db.find(x=>x.id==vid))};
+$('vE').onclick=()=>{volver=vid;$('dV').close();abre(db.find(x=>x.id==vid))};
+$('dP').onclose=()=>{const id=volver;volver=0;if(id)ficha(id)};
 function abre(p){
  edit=p;poster=p?.p||'';$('fP').reset();$('res').replaceChildren();$('bDel').textContent='Eliminar';$('bDel').hidden=!p;
  if(p){$('t').value=p.t;$('a').value=p.a||'';$('d').value=p.d;$('g').value=p.g.join(', ');$('v').checked=p.v;
