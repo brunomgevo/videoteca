@@ -37,6 +37,7 @@ p{color:var(--mu)}
 [data-t=galeria] header{max-width:none;background:#ff5a36;padding:28px max(14px,calc((100% - 1072px)/2))}[data-t=galeria] h1{font-size:3rem}[data-t=galeria] :is(input,select,button){border-radius:0}[data-t=galeria] .tapa{border:0;border-radius:0;box-shadow:8px 8px 0 #111}
 [data-t=plat] #hero{display:flex;flex-direction:column;justify-content:flex-end;min-height:230px;padding:26px;margin-bottom:22px;border-radius:20px;color:#fff;background:#3d4b55 center 25%/cover}#hero b{font-size:2.4rem}#hero:empty{display:none!important}
 @media(min-width:900px){[data-t=plat] header{position:fixed;inset:0 auto 0 0;width:250px;overflow:auto;background:#161b28;margin:0}[data-t=plat] header .row{flex-direction:column;align-items:stretch}[data-t=plat] h1{margin:0}[data-t=plat] #q{flex:none;min-width:0}[data-t=plat] main{margin:0 0 0 250px;max-width:none;padding:26px}}
+.ed{display:flex;gap:10px;border:1px solid var(--ln);border-radius:10px;padding:8px;margin-bottom:8px}.ed>div{flex:1;min-width:0}.ed .mini.grande{width:100%;height:auto}.ed:has(.grande){flex-direction:column}.ed input[type=file]{font-size:.8rem}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;700&family=Fraunces:wght@700&family=Karla:wght@400;700&family=Righteous&family=Nunito:wght@400;700&family=Manrope:wght@400;700&family=Space+Grotesk:wght@400;700&display=swap">
 </head><body>
@@ -57,6 +58,7 @@ p{color:var(--mu)}
 <input id="d" placeholder="Director o creador">
 <input id="g" placeholder="Géneros, separados por comas">
 <div id="bFm"><p>Formatos que tienes</p><div id="fmts"></div></div>
+<div id="bEd"><p>Ediciones que tienes</p><div id="eds"></div><button type="button" id="bNueva">Añadir edición</button></div>
 <div id="bTs"><p>Número de temporadas</p><input id="nt" type="number" min="1" max="60"><p>Marca lo que tienes de cada una</p><div id="temps"></div></div>
 <p><label><input type="checkbox" id="v"> Ya la he visto</label></p>
 <div class="row"><button class="pri">Guardar</button><button type="button" id="bCan">Cancelar</button><button type="button" id="bDel">Eliminar</button></div>
@@ -97,7 +99,7 @@ function pinta(){
  $('grid').replaceChildren(...l.map(p=>{
   const b=el('button','','peli'),c=el('div',p.p?'':p.t,'tapa');
   if(p.p)c.style.backgroundImage=`url("https://image.tmdb.org/t/p/w342${encodeURI(p.p)}")`;
-  b.append(c,el('b',p.t),el('small',[p.s?`Serie: ${Object.keys(p.tp).length} de ${p.n} temp.`:'',p.a||'',p.v?'vista':''].filter(Boolean).join(', ')),el('div'));
+  b.append(c,el('b',p.t),el('small',[p.s?`Serie: ${Object.keys(p.tp).length} de ${p.n} temp.`:'',p.a||'',p.v?'vista':'',p.ed?.length?`${p.ed.length} ${p.ed.length>1?'ediciones':'edición'}`:''].filter(Boolean).join(', ')),el('div'));
   b.lastChild.append(...p.f.map(f=>el('span',f,'f '+(f=='4K'?'K4':f))));
   b.onclick=()=>abre(p);return b}));
  aviso(l.length?`${l.length} de ${todas.length} títulos`:todas.length?'Ningún título coincide con los filtros.':'Tu estantería está vacía. Añade tu primer título.');
@@ -107,23 +109,67 @@ function temporadas(n,tp){
  $('temps').replaceChildren(...Array.from({length:Math.min(n,60)},(_,k)=>{const d=el('div');d.append(el('b',`T${k+1} `));
   F.forEach(f=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=f;i.dataset.n=k+1;i.checked=!!tp[k+1]?.includes(f);l.append(i,' '+f);d.append(l)});return d}));
 }
-function modo(){const s=$('tip').value=='1';$('bFm').hidden=s;$('bTs').hidden=!s;if(s&&!+$('nt').value){$('nt').value=1;temporadas(1,{})}}
+function modo(){const s=$('tip').value=='1';$('bFm').hidden=s;$('bEd').hidden=s;$('bTs').hidden=!s;if(s&&!+$('nt').value){$('nt').value=1;temporadas(1,{})}}
 $('tip').onchange=()=>{$('res').replaceChildren();modo()};$('nt').oninput=()=>temporadas(+$('nt').value||0,marcadas());
+let eds=[];
+const idb=(modo,f)=>new Promise((ok,mal)=>{const o=indexedDB.open('videoteca',1);o.onupgradeneeded=()=>o.result.createObjectStore('fotos');o.onerror=mal;
+ o.onsuccess=()=>{const r=f(o.result.transaction('fotos',modo).objectStore('fotos'));r.onsuccess=()=>ok(r.result);r.onerror=mal}});
+const leeFoto=k=>idb('readonly',x=>x.get(k)), ponFoto=(k,b)=>idb('readwrite',x=>x.put(b,k));
+const drive=async(u,o={})=>{const r=await fetch('https://www.googleapis.com/'+u,{...o,headers:{Authorization:'Bearer '+tk.v,...o.headers}});if(!r.ok)throw 0;return r};
+const listaFotos=async()=>(await(await drive('drive/v3/files?spaces=appDataFolder&pageSize=1000&q=name%20contains%20%27foto-%27')).json()).files;
+async function muestra(im,src){
+ try{
+  if(!src)return;
+  if(!src.startsWith('foto-')){im.src=src;return}
+  let b=await leeFoto(src);
+  if(!b&&valido()){const x=(await listaFotos()).find(x=>x.name==src);if(x){b=await(await drive(`drive/v3/files/${x.id}?alt=media`)).blob();await ponFoto(src,b)}}
+  if(b)im.src=URL.createObjectURL(b);else im.alt='Sincroniza para ver la foto';
+ }catch{im.alt='No se ha podido cargar la foto'}
+}
+async function subeFotos(){
+ const usadas=vivas().flatMap(p=>p.ed||[]).map(e=>e.img).filter(i=>i?.startsWith('foto-'));
+ if(!usadas.length)return;
+ const hay=new Set((await listaFotos()).map(x=>x.name));
+ for(const k of usadas){const b=!hay.has(k)&&await leeFoto(k);if(!b)continue;
+  const fd=new FormData();fd.append('metadata',new Blob([JSON.stringify({name:k,parents:['appDataFolder']})],{type:'application/json'}));fd.append('file',b);
+  await drive('upload/drive/v3/files?uploadType=multipart',{method:'POST',body:fd})}
+}
+async function reduce(file){
+ const m=await createImageBitmap(file),k=Math.min(1,700/Math.max(m.width,m.height)),c=el('canvas');
+ c.width=m.width*k;c.height=m.height*k;c.getContext('2d').drawImage(m,0,0,c.width,c.height);
+ return new Promise(ok=>c.toBlob(ok,'image/jpeg',.7));
+}
+function enlace(v){try{const u=new URL(v.trim()),r=new URL(u.searchParams.get('imgurl')||u.href);return /^https?:$/.test(r.protocol)?r.href:''}catch{return ''}}
+function pintaEds(){
+ $('eds').replaceChildren(...eds.map((e,i)=>{
+  const fila=el('div','','ed'),im=el('img','','mini'),d=el('div'),nom=el('input'),sel=el('select'),url=el('input'),fo=el('input'),q=el('button','Quitar edición');
+  im.referrerPolicy='no-referrer';im.alt='Sin foto';muestra(im,e.img);im.onclick=()=>im.classList.toggle('grande');
+  nom.placeholder='Nombre (p. ej. 20 aniversario)';nom.value=e.t;nom.oninput=()=>e.t=nom.value;
+  F.forEach(f=>sel.add(new Option(f,f)));sel.value=e.f;sel.onchange=()=>e.f=sel.value;
+  url.placeholder='Pega el enlace de la imagen';url.value=e.img.startsWith('foto-')?'':e.img;
+  url.onchange=()=>{const v=enlace(url.value);if(url.value&&!v){alert('Ese enlace no parece válido.');return}e.img=v;pintaEds()};
+  fo.type='file';fo.accept='image/*';
+  fo.onchange=async()=>{try{const k='foto-'+Date.now();await ponFoto(k,await reduce(fo.files[0]));e.img=k;pintaEds()}catch{alert('No se ha podido leer la foto.')}};
+  q.type='button';q.onclick=()=>{eds.splice(i,1);pintaEds()};
+  d.append(nom,sel,url,el('p','O haz una foto:'),fo,q);fila.append(im,d);return fila}));
+}
+$('bNueva').onclick=()=>{eds.push({t:'',f:'Blu-ray',img:''});pintaEds()};
 function abre(p){
  edit=p;poster=p?.p||'';$('fP').reset();$('res').replaceChildren();$('bDel').textContent='Eliminar';$('bDel').hidden=!p;
  if(p){$('t').value=p.t;$('a').value=p.a||'';$('d').value=p.d;$('g').value=p.g.join(', ');$('v').checked=p.v;
   document.querySelectorAll('#fmts input').forEach(i=>i.checked=p.f.includes(i.value))}
  $('tip').value=p?(p.s?'1':'p'):'';$('temps').replaceChildren();if(p?.s){$('nt').value=p.n;temporadas(p.n,p.tp)}modo();
+ eds=(p?.ed||[]).map(e=>({...e}));pintaEds();
  $('dP').showModal();
 }
 F.forEach(f=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=f;l.append(i,' '+f);$('fmts').append(l)});
 $('fP').onsubmit=e=>{
  const t=$('t').value.trim(),a=+$('a').value||0,serie=$('tip').value=='1'?1:0,tp=serie?marcadas():{};
- const f=serie?F.filter(x=>Object.values(tp).some(l=>l.includes(x))):[...document.querySelectorAll('#fmts input:checked')].map(i=>i.value);
+ const f=serie?F.filter(x=>Object.values(tp).some(l=>l.includes(x))):F.filter(x=>eds.some(e=>e.f==x)||[...document.querySelectorAll('#fmts input')].some(i=>i.checked&&i.value==x));
  if(!t||!f.length){e.preventDefault();alert('Pon el título y al menos un formato.');return}
  let p=edit||vivas().find(x=>x.t.toLowerCase()==t.toLowerCase()&&x.a==a&&!!x.s==serie);
- const n={t,a,d:$('d').value.trim(),g:$('g').value.split(',').map(s=>s.trim()).filter(Boolean),f,v:$('v').checked?1:0,p:poster,s:serie,tp,n:serie?+$('nt').value||1:0,u:Date.now()};
- if(p){if(!edit){n.f=F.filter(x=>f.includes(x)||p.f.includes(x));for(const k in p.tp)n.tp[k]=[...new Set([...(n.tp[k]||[]),...p.tp[k]])];n.v=n.v||p.v;n.p=n.p||p.p;n.d=n.d||p.d;n.g=n.g.length?n.g:p.g}Object.assign(p,n)}else db.push({id:Date.now(),...n});
+ const n={t,a,d:$('d').value.trim(),g:$('g').value.split(',').map(s=>s.trim()).filter(Boolean),f,v:$('v').checked?1:0,p:poster,s:serie,tp,n:serie?+$('nt').value||1:0,u:Date.now(),ed:serie?[]:eds};
+ if(p){if(!edit)n.ed=[...(p.ed||[]),...n.ed];if(!edit){n.f=F.filter(x=>f.includes(x)||p.f.includes(x));for(const k in p.tp)n.tp[k]=[...new Set([...(n.tp[k]||[]),...p.tp[k]])];n.v=n.v||p.v;n.p=n.p||p.p;n.d=n.d||p.d;n.g=n.g.length?n.g:p.g}Object.assign(p,n)}else db.push({id:Date.now(),...n});
  pon('pelis',db);pinta();cambio();
 };
 async function tmdb(ruta,extra=''){const r=await fetch(`https://api.themoviedb.org/3/${ruta}?api_key=${encodeURIComponent(cfg.key)}&language=es-ES${extra}`);if(!r.ok)throw 0;return r.json()}
@@ -176,6 +222,7 @@ async function sync(){
   else id=(await(await api('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'videoteca.gz',parents:['appDataFolder']})})).json()).id;
   const gz=await new Response(new Blob([JSON.stringify(db)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   await api(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',body:gz});
+  await subeFotos();
   aviso(`${vivas().length} títulos. Sincronizado con Drive.`);
  }catch{aviso('No se ha podido sincronizar. Pulsa "Sincronizar".')}
  finally{ocupado=false;if(pendiente){pendiente=false;sync()}}
