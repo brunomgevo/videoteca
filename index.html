@@ -51,7 +51,7 @@ p{color:var(--mu)}
 <main><div id="hero"></div><div id="grid"></div></main>
 
 <dialog id="dP"><form method="dialog" id="fP">
-<select id="tip" aria-label="Tipo"><option value="">Película</option><option value="1">Serie</option></select> <input id="t" placeholder="Título" required>
+<select id="tip" aria-label="Tipo"><option value="">Pelis y series</option><option value="p">Película</option><option value="1">Serie</option></select> <input id="t" placeholder="Título" required>
 <button type="button" id="bBus">Buscar carátula y datos</button><div id="res"></div>
 <input id="a" type="number" placeholder="Año">
 <input id="d" placeholder="Director o creador">
@@ -107,18 +107,18 @@ function temporadas(n,tp){
  $('temps').replaceChildren(...Array.from({length:Math.min(n,60)},(_,k)=>{const d=el('div');d.append(el('b',`T${k+1} `));
   F.forEach(f=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=f;i.dataset.n=k+1;i.checked=!!tp[k+1]?.includes(f);l.append(i,' '+f);d.append(l)});return d}));
 }
-function modo(){const s=!!$('tip').value;$('bFm').hidden=s;$('bTs').hidden=!s;if(s&&!+$('nt').value){$('nt').value=1;temporadas(1,{})}}
-$('tip').onchange=modo;$('nt').oninput=()=>temporadas(+$('nt').value||0,marcadas());
+function modo(){const s=$('tip').value=='1';$('bFm').hidden=s;$('bTs').hidden=!s;if(s&&!+$('nt').value){$('nt').value=1;temporadas(1,{})}}
+$('tip').onchange=()=>{$('res').replaceChildren();modo()};$('nt').oninput=()=>temporadas(+$('nt').value||0,marcadas());
 function abre(p){
  edit=p;poster=p?.p||'';$('fP').reset();$('res').replaceChildren();$('bDel').textContent='Eliminar';$('bDel').hidden=!p;
  if(p){$('t').value=p.t;$('a').value=p.a||'';$('d').value=p.d;$('g').value=p.g.join(', ');$('v').checked=p.v;
   document.querySelectorAll('#fmts input').forEach(i=>i.checked=p.f.includes(i.value))}
- $('tip').value=p?.s?'1':'';$('temps').replaceChildren();if(p?.s){$('nt').value=p.n;temporadas(p.n,p.tp)}modo();
+ $('tip').value=p?(p.s?'1':'p'):'';$('temps').replaceChildren();if(p?.s){$('nt').value=p.n;temporadas(p.n,p.tp)}modo();
  $('dP').showModal();
 }
 F.forEach(f=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=f;l.append(i,' '+f);$('fmts').append(l)});
 $('fP').onsubmit=e=>{
- const t=$('t').value.trim(),a=+$('a').value||0,serie=$('tip').value?1:0,tp=serie?marcadas():{};
+ const t=$('t').value.trim(),a=+$('a').value||0,serie=$('tip').value=='1'?1:0,tp=serie?marcadas():{};
  const f=serie?F.filter(x=>Object.values(tp).some(l=>l.includes(x))):[...document.querySelectorAll('#fmts input:checked')].map(i=>i.value);
  if(!t||!f.length){e.preventDefault();alert('Pon el título y al menos un formato.');return}
  let p=edit||vivas().find(x=>x.t.toLowerCase()==t.toLowerCase()&&x.a==a&&!!x.s==serie);
@@ -131,14 +131,14 @@ $('bBus').onclick=async()=>{
  const res=$('res');
  if(!cfg.key){res.textContent='Añade tu clave de TMDB en Ajustes.';return}
  try{const j=await tmdb('search/multi','&query='+encodeURIComponent($('t').value));
-  const l=j.results.filter(m=>m.media_type=='movie'||m.media_type=='tv').slice(0,10);
+  const l=j.results.filter(m=>($('tip').value!='1'&&m.media_type=='movie')||($('tip').value!='p'&&m.media_type=='tv')).slice(0,10);
   res.replaceChildren(...l.map(m=>{const tv=m.media_type=='tv';
    const b=el('button',`${tv?m.name:m.title} (${((tv?m.first_air_date:m.release_date)||'').slice(0,4)}) · ${tv?'Serie':'Película'}`);b.type='button';
    const im=el(m.poster_path?'img':'span',m.poster_path?'':'Sin portada','mini');
    if(m.poster_path){im.src='https://image.tmdb.org/t/p/w154'+m.poster_path;im.alt=''}
    b.prepend(im);
    b.onclick=async()=>{try{const x=await tmdb(`${m.media_type}/${m.id}`,tv?'':'&append_to_response=credits');
-    $('tip').value=tv?'1':'';$('t').value=tv?x.name:x.title;$('a').value=((tv?x.first_air_date:x.release_date)||'').slice(0,4);poster=x.poster_path||'';
+    $('tip').value=tv?'1':'p';$('t').value=tv?x.name:x.title;$('a').value=((tv?x.first_air_date:x.release_date)||'').slice(0,4);poster=x.poster_path||'';
     $('g').value=x.genres.map(g=>g.name).join(', ');$('d').value=(tv?x.created_by:x.credits.crew.filter(c=>c.job=='Director')).map(c=>c.name).join(', ');
     if(tv){const tp=marcadas();$('nt').value=x.number_of_seasons||1;temporadas(x.number_of_seasons||1,tp)}
     modo();res.replaceChildren()}catch{res.textContent='No se han podido cargar los datos.'}};
